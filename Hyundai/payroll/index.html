@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>급여대장합치기(민차장님)</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg:#f6f7f9;
+      --panel:#ffffff;
+      --line:#d9dee7;
+      --line-strong:#aeb8c8;
+      --text:#1f2937;
+      --muted:#64748b;
+      --primary:#2563eb;
+      --primary-dark:#1d4ed8;
+      --green:#047857;
+      --amber:#b45309;
+      --red:#b91c1c;
+      --soft-blue:#dbeafe;
+      --soft-green:#dcfce7;
+      --soft-red:#fee2e2;
+      --shadow:0 10px 28px rgba(15,23,42,.08);
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0;
+      min-height:100vh;
+      font-family:"Segoe UI","Malgun Gothic",Arial,sans-serif;
+      background:var(--bg);
+      color:var(--text);
+    }
+    .page { width:min(1500px,calc(100% - 24px)); margin:0 auto; padding:18px 0 32px; }
+    .app-header {
+      display:flex;
+      align-items:flex-end;
+      justify-content:space-between;
+      gap:14px;
+      padding:18px 20px;
+      margin-bottom:14px;
+      background:var(--panel);
+      border:1px solid var(--line);
+      border-radius:8px;
+      box-shadow:var(--shadow);
+    }
+    h1,h2,h3,p { margin:0; }
+    h1 { font-size:25px; letter-spacing:0; }
+    h2 { font-size:20px; }
+    h3 { font-size:17px; margin-bottom:10px; }
+    .subtle { color:var(--muted); font-size:13px; margin-top:6px; }
+    .status-bar { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+    .chip {
+      display:inline-flex;
+      align-items:center;
+      min-height:30px;
+      padding:6px 10px;
+      border:1px solid var(--line);
+      border-radius:6px;
+      background:#f8fafc;
+      color:var(--muted);
+      font-size:12px;
+      font-weight:700;
+      white-space:nowrap;
+    }
+    .chip.active { color:#fff; background:var(--primary); border-color:var(--primary); }
+    .chip.done { color:var(--green); background:#ecfdf5; border-color:#bbf7d0; }
+    .panel {
+      background:var(--panel);
+      border:1px solid var(--line);
+      border-radius:8px;
+      box-shadow:var(--shadow);
+      padding:18px;
+      margin-bottom:14px;
+    }
+    .step-tabs {
+      display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:8px;
+      margin-bottom:14px;
+    }
+    .step-tab {
+      padding:10px;
+      border:1px solid var(--line);
+      border-radius:6px;
+      background:#f8fafc;
+      color:var(--muted);
+      font-weight:800;
+      text-align:center;
+      font-size:13px;
+    }
+    .step-tab.active { background:#eff6ff; border-color:#93c5fd; color:var(--primary-dark); }
+    .step-tab.done { background:#ecfdf5; border-color:#86efac; color:var(--green); }
+    .step { display:none; }
+    .step.active { display:block; }
+    .controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:12px 0; }
+    .file-input {
+      min-height:38px;
+      padding:7px 10px;
+      border:1px solid var(--line-strong);
+      border-radius:6px;
+      background:#fff;
+      font:inherit;
+      font-size:13px;
+    }
+    button {
+      min-height:38px;
+      border:0;
+      border-radius:6px;
+      padding:8px 14px;
+      font:inherit;
+      font-weight:800;
+      color:#fff;
+      background:var(--primary);
+      cursor:pointer;
+    }
+    button:hover { background:var(--primary-dark); }
+    button.secondary { color:var(--text); background:#e5e7eb; }
+    button.secondary:hover { background:#d1d5db; }
+    button.success { background:var(--green); }
+    button.warn { background:var(--amber); }
+    button.danger { background:var(--red); }
+    button:disabled { cursor:not-allowed; opacity:.52; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .summary {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+      gap:8px;
+      margin:10px 0 0;
+    }
+    .summary div {
+      border:1px solid var(--line);
+      border-radius:6px;
+      background:#f8fafc;
+      padding:10px;
+      font-size:13px;
+      color:var(--muted);
+    }
+    .summary strong { display:block; color:var(--text); margin-top:3px; font-size:15px; }
+    .table-box { border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff; margin-top:12px; }
+    .table-title {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      min-height:40px;
+      padding:10px 12px;
+      background:#f8fafc;
+      border-bottom:1px solid var(--line);
+      color:var(--muted);
+      font-size:13px;
+      font-weight:800;
+    }
+    .table-wrap { overflow:auto; max-height:470px; }
+    table { width:max-content; min-width:100%; border-collapse:collapse; font-size:13px; }
+    th,td {
+      border:1px solid #e5e7eb;
+      padding:7px 9px;
+      min-width:92px;
+      max-width:240px;
+      text-align:center;
+      white-space:pre-wrap;
+      word-break:break-word;
+      overflow-wrap:anywhere;
+    }
+    th { position:sticky; top:0; z-index:2; background:#f1f5f9; cursor:pointer; font-weight:900; }
+    td.row-select { cursor:pointer; }
+    .row-selected td { background:var(--soft-blue); }
+    .col-name, .col-code { background:var(--soft-green)!important; }
+    .col-code { box-shadow:inset 0 -3px 0 #16a34a; }
+    .col-name { box-shadow:inset 0 -3px 0 #2563eb; }
+    .header-row td { background:#eef2ff; }
+    .notice {
+      margin-top:12px;
+      border-radius:6px;
+      border:1px solid #bfdbfe;
+      background:#eff6ff;
+      color:#1e40af;
+      padding:10px 12px;
+      font-size:13px;
+      line-height:1.55;
+    }
+    .notice.warn { border-color:#fed7aa; background:#fff7ed; color:#9a3412; }
+    .notice.error { border-color:#fecaca; background:#fef2f2; color:#991b1b; }
+    .hidden { display:none!important; }
+    .match-layout { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:14px; align-items:start; }
+    .match-input {
+      width:120px;
+      min-height:32px;
+      padding:5px 8px;
+      border:1px solid var(--line-strong);
+      border-radius:6px;
+      text-align:center;
+      font:inherit;
+      font-size:13px;
+    }
+    .matched td { background:#f0fdf4; }
+    .unmatched td { background:#fff7ed; }
+    .search-pop {
+      position:fixed;
+      left:50%;
+      top:50%;
+      transform:translate(-50%,-50%);
+      width:min(680px,calc(100% - 28px));
+      max-height:min(680px,calc(100vh - 28px));
+      background:#fff;
+      border:1px solid var(--line-strong);
+      border-radius:8px;
+      box-shadow:0 24px 80px rgba(15,23,42,.28);
+      z-index:20;
+      overflow:hidden;
+    }
+    .search-head { display:flex; gap:8px; padding:12px; border-bottom:1px solid var(--line); background:#f8fafc; }
+    .search-head input { flex:1; min-height:38px; padding:8px 10px; border:1px solid var(--line-strong); border-radius:6px; font:inherit; }
+    .search-list { max-height:520px; overflow:auto; }
+    .search-row {
+      display:grid;
+      grid-template-columns:1fr 160px;
+      gap:12px;
+      padding:10px 12px;
+      border-bottom:1px solid #eef2f7;
+      cursor:pointer;
+      font-size:14px;
+    }
+    .search-row:hover, .search-row.focused { background:#eff6ff; }
+    .search-row span:last-child { color:var(--primary-dark); font-weight:900; text-align:right; }
+    .backdrop { position:fixed; inset:0; background:rgba(15,23,42,.32); z-index:19; }
+    @media (max-width:920px) {
+      .app-header { align-items:flex-start; flex-direction:column; }
+      .status-bar { justify-content:flex-start; }
+      .grid, .match-layout { grid-template-columns:1fr; }
+      .step-tabs { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="app-header">
+      <div>
+        <h1>급여대장합치기(민차장님)</h1>
+        <p class="subtle">사원등록 코드와 급여대장 이름을 매칭해 CODE 열을 추가합니다.</p>
+      </div>
+      <div class="status-bar">
+        <span class="chip active" id="chip-1">1. 사원등록</span>
+        <span class="chip" id="chip-2">2. 급여대장</span>
+        <span class="chip" id="chip-3">3. 매칭</span>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="step-tabs">
+        <div class="step-tab active" id="tab-1">1. 사원등록 엑셀</div>
+        <div class="step-tab" id="tab-2">2. 급여대장 엑셀</div>
+        <div class="step-tab" id="tab-3">3. 매칭 및 다운로드</div>
+      </div>
+
+      <section class="step active" id="step-1">
+        <h2>사원등록 엑셀</h2>
+        <div class="controls">
+          <input class="file-input" id="employee-file" type="file" accept=".xlsx,.xls,.xlsm,.csv">
+          <button onclick="loadEmployeeWorkbook()">업로드</button>
+          <button class="secondary" onclick="resetEmployee()">초기화</button>
+          <button id="employee-confirm" onclick="confirmEmployeeSelection()" disabled>확인</button>
+          <button id="employee-next" onclick="goPayrollStep()" disabled>다음</button>
+        </div>
+        <div class="summary">
+          <div>제목 행<strong id="employee-header-label">미선택</strong></div>
+          <div>사원명 열<strong id="employee-name-label">미선택</strong></div>
+          <div>코드 열<strong id="employee-code-label">미선택</strong></div>
+          <div>기억된 인원<strong id="employee-count-label">0명</strong></div>
+        </div>
+        <div id="employee-message" class="notice hidden"></div>
+        <div class="table-box">
+          <div class="table-title"><span>행을 클릭한 뒤, 제목 셀에서 사원명 열과 코드 열을 클릭합니다.</span><span id="employee-file-label"></span></div>
+          <div class="table-wrap"><table id="employee-table"></table></div>
+        </div>
+      </section>
+
+      <section class="step" id="step-2">
+        <h2>급여대장 엑셀</h2>
+        <div class="controls">
+          <input class="file-input" id="payroll-file" type="file" accept=".xlsx,.xls,.xlsm,.csv">
+          <button onclick="loadPayrollWorkbook()">업로드</button>
+          <button class="secondary" onclick="resetPayroll()">초기화</button>
+          <button class="warn" onclick="compressPayrollHeaders()">제목행 압축</button>
+          <button id="payroll-next" onclick="goMatchStep()" disabled>다음</button>
+        </div>
+        <div class="summary">
+          <div>선택 제목 행<strong id="payroll-header-label">미선택</strong></div>
+          <div>압축 제목 수<strong id="payroll-column-count-label">0개</strong></div>
+          <div>이름 열<strong id="payroll-name-label">미선택</strong></div>
+          <div>정리된 데이터<strong id="payroll-row-count-label">0행</strong></div>
+        </div>
+        <div id="payroll-message" class="notice hidden"></div>
+        <div class="grid">
+          <div class="table-box">
+            <div class="table-title"><span>제목 행은 여러 줄 선택할 수 있습니다.</span><span id="payroll-file-label"></span></div>
+            <div class="table-wrap"><table id="payroll-raw-table"></table></div>
+          </div>
+          <div class="table-box">
+            <div class="table-title"><span>압축 후 제목 셀에서 이름 열을 클릭합니다.</span><span id="payroll-clean-label"></span></div>
+            <div class="table-wrap"><table id="payroll-clean-table"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="step" id="step-3">
+        <h2>매칭작업</h2>
+        <div class="controls">
+          <button onclick="autoMatch()">이름 기준 자동매칭</button>
+          <button class="warn" onclick="refreshUnmatched()">갱신</button>
+          <button id="download-button" class="success hidden" onclick="downloadResultExcel()">엑셀 다운로드</button>
+          <button class="secondary" onclick="goStep(2)">급여대장으로 돌아가기</button>
+        </div>
+        <div class="summary">
+          <div>급여대장 인원<strong id="match-total-label">0명</strong></div>
+          <div>매칭 완료<strong id="match-done-label">0명</strong></div>
+          <div>미매칭<strong id="match-left-label">0명</strong></div>
+        </div>
+        <div id="match-message" class="notice hidden"></div>
+        <div class="match-layout">
+          <div class="table-box">
+            <div class="table-title"><span>미매칭 목록</span><span>CODE 칸에서 F3</span></div>
+            <div class="table-wrap"><table id="unmatched-table"></table></div>
+          </div>
+          <div class="table-box">
+            <div class="table-title"><span>사원등록 목록</span><span id="employee-side-count"></span></div>
+            <div class="table-wrap"><table id="employee-side-table"></table></div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="search-backdrop" class="backdrop hidden" onclick="closeEmployeeSearch()"></div>
+  <section id="employee-search" class="search-pop hidden" aria-modal="true">
+    <div class="search-head">
+      <input id="employee-search-input" type="text" placeholder="사원명 검색">
+      <button class="secondary" onclick="closeEmployeeSearch()">닫기</button>
+    </div>
+    <div id="employee-search-list" class="search-list"></div>
+  </section>
+
+  <script>
+    const app = {
+      step: 1,
+      employee: {
+        fileName: "",
+        raw: [],
+        stage: "upload",
+        headerRow: -1,
+        nameCol: -1,
+        codeCol: -1,
+        people: [],
+        nameMap: new Map()
+      },
+      payroll: {
+        fileName: "",
+        raw: [],
+        headerRows: new Set(),
+        headers: [],
+        rows: [],
+        nameCol: -1,
+        matches: []
+      },
+      activeSearchIndex: -1,
+      searchFocus: 0
+    };
+
+    function normalizeText(value) {
+      return String(value ?? "")
+        .replace(/[\u00A0\u1680\u180E\u2000-\u200D\u202F\u205F\u3000\uFEFF]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function normalizeName(value) {
+      return normalizeText(value).replace(/\s+/g, "");
+    }
+
+    function isSummaryPayrollName(value) {
+      const name = normalizeName(value);
+      return name === "총계" || name === "합계" || name === "계";
+    }
+
+    function displayValue(value) {
+      if (value instanceof Date) return value.toLocaleDateString();
+      return normalizeText(value);
+    }
+
+    function fillBlankWithZero(value) {
+      const text = displayValue(value);
+      return text === "" ? "0" : text;
+    }
+
+    function parseOutputNumber(value) {
+      const text = normalizeText(value).replace(/,/g, "");
+      if (text === "") return 0;
+      if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+      const number = Number(text);
+      return Number.isFinite(number) ? number : null;
+    }
+
+    function colLabel(index) {
+      let label = "";
+      let num = index + 1;
+      while (num > 0) {
+        const mod = (num - 1) % 26;
+        label = String.fromCharCode(65 + mod) + label;
+        num = Math.floor((num - mod) / 26);
+      }
+      return label;
+    }
+
+    function showMessage(id, text, type = "") {
+      const box = document.getElementById(id);
+      if (!text) {
+        box.className = "notice hidden";
+        box.textContent = "";
+        return;
+      }
+      box.className = `notice ${type}`.trim();
+      box.textContent = text;
+    }
+
+    async function readExcelFile(inputId) {
+      if (typeof XLSX === "undefined") throw new Error("엑셀 처리 라이브러리를 불러오지 못했습니다.");
+      const input = document.getElementById(inputId);
+      const file = input.files && input.files[0];
+      if (!file) throw new Error("파일을 선택해 주세요.");
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: "array", cellDates: false, raw: false });
+      const firstSheetName = workbook.SheetNames[0];
+      if (!firstSheetName) throw new Error("시트를 찾을 수 없습니다.");
+      const sheet = workbook.Sheets[firstSheetName];
+      const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false });
+      const rows = data
+        .map(row => row.map(cell => displayValue(cell)))
+        .filter(row => row.some(cell => normalizeText(cell) !== ""));
+      if (!rows.length) throw new Error("읽을 수 있는 데이터가 없습니다.");
+      return { fileName: file.name, rows };
+    }
+
+    function setStep(step) {
+      app.step = step;
+      [1, 2, 3].forEach(no => {
+        document.getElementById(`step-${no}`).classList.toggle("active", no === step);
+        document.getElementById(`tab-${no}`).classList.toggle("active", no === step);
+        document.getElementById(`chip-${no}`).classList.toggle("active", no === step);
+        document.getElementById(`tab-${no}`).classList.toggle("done", no < step);
+        document.getElementById(`chip-${no}`).classList.toggle("done", no < step);
+      });
+    }
+
+    function goStep(step) {
+      setStep(step);
+    }
+
+    async function loadEmployeeWorkbook() {
+      try {
+        const result = await readExcelFile("employee-file");
+        app.employee.fileName = result.fileName;
+        app.employee.raw = result.rows;
+        app.employee.stage = "header";
+        app.employee.headerRow = -1;
+        app.employee.nameCol = -1;
+        app.employee.codeCol = -1;
+        app.employee.people = [];
+        app.employee.nameMap = new Map();
+        showMessage("employee-message", "업로드 완료. 제목 행을 먼저 클릭하세요.");
+        renderEmployeeTable();
+        updateEmployeeSummary();
+      } catch (error) {
+        showMessage("employee-message", error.message, "error");
+      }
+    }
+
+    function resetEmployee() {
+      app.employee = { fileName: "", raw: [], stage: "upload", headerRow: -1, nameCol: -1, codeCol: -1, people: [], nameMap: new Map() };
+      document.getElementById("employee-file").value = "";
+      renderEmployeeTable();
+      updateEmployeeSummary();
+      showMessage("employee-message", "");
+    }
+
+    function renderEmployeeTable() {
+      const table = document.getElementById("employee-table");
+      table.innerHTML = "";
+      const rows = app.employee.raw;
+      if (!rows.length) {
+        table.innerHTML = "<tr><td>업로드 전</td></tr>";
+        return;
+      }
+      const maxCols = Math.max(...rows.map(row => row.length));
+      const limit = Math.min(rows.length, 40);
+      for (let r = 0; r < limit; r++) {
+        const tr = document.createElement("tr");
+        if (r === app.employee.headerRow) tr.classList.add("row-selected");
+        tr.onclick = () => {
+          if (app.employee.stage === "header") selectEmployeeHeaderRow(r);
+        };
+        for (let c = 0; c < maxCols; c++) {
+          const td = document.createElement("td");
+          td.className = "row-select";
+          td.textContent = rows[r][c] || "";
+          if (c === app.employee.nameCol) td.classList.add("col-name");
+          if (c === app.employee.codeCol) td.classList.add("col-code");
+          if (r === app.employee.headerRow) {
+            td.onclick = event => {
+              event.stopPropagation();
+              selectEmployeeColumn(c);
+            };
+          }
+          tr.appendChild(td);
+        }
+        table.appendChild(tr);
+      }
+    }
+
+    function selectEmployeeHeaderRow(rowIndex) {
+      app.employee.headerRow = rowIndex;
+      app.employee.nameCol = -1;
+      app.employee.codeCol = -1;
+      app.employee.people = [];
+      app.employee.nameMap = new Map();
+      showMessage("employee-message", "제목 행을 선택했습니다. 확인 버튼을 눌러 사원명 열 선택으로 넘어가세요.");
+      renderEmployeeTable();
+      updateEmployeeSummary();
+    }
+
+    function selectEmployeeColumn(colIndex) {
+      const employee = app.employee;
+      if (employee.headerRow < 0 || employee.stage === "header" || employee.stage === "done") return;
+      if (employee.stage === "name") {
+        app.employee.nameCol = colIndex;
+        if (app.employee.codeCol === colIndex) app.employee.codeCol = -1;
+        showMessage("employee-message", "사원명 열을 선택했습니다. 확인 버튼을 눌러 코드 열 선택으로 넘어가세요.");
+      } else if (employee.stage === "code") {
+        app.employee.codeCol = colIndex;
+        if (app.employee.nameCol === colIndex) app.employee.nameCol = -1;
+        showMessage("employee-message", "코드 열을 선택했습니다. 확인 버튼을 눌러 사원명과 코드를 기억하세요.");
+      }
+      renderEmployeeTable();
+      updateEmployeeSummary();
+    }
+
+    function confirmEmployeeSelection() {
+      const employee = app.employee;
+      if (employee.stage === "header") {
+        if (employee.headerRow < 0) return alert("제목 행을 먼저 클릭해 주세요.");
+        employee.stage = "name";
+        showMessage("employee-message", "제목 행 확인 완료. 제목 행에서 사원명 열을 클릭하세요.");
+      } else if (employee.stage === "name") {
+        if (employee.nameCol < 0) return alert("사원명 열을 먼저 클릭해 주세요.");
+        employee.stage = "code";
+        showMessage("employee-message", "사원명 열 확인 완료. 제목 행에서 코드 열을 클릭하세요.");
+      } else if (employee.stage === "code") {
+        if (employee.codeCol < 0) return alert("코드 열을 먼저 클릭해 주세요.");
+        buildEmployeePeople();
+        employee.stage = "done";
+      }
+      renderEmployeeTable();
+      updateEmployeeSummary();
+    }
+
+    function buildEmployeePeople() {
+      const employee = app.employee;
+      if (employee.headerRow < 0 || employee.nameCol < 0 || employee.codeCol < 0) return;
+      const seen = new Set();
+      employee.people = [];
+      employee.nameMap = new Map();
+      for (let r = employee.headerRow + 1; r < employee.raw.length; r++) {
+        const row = employee.raw[r] || [];
+        const name = normalizeText(row[employee.nameCol]);
+        const code = normalizeText(row[employee.codeCol]);
+        const key = normalizeName(name);
+        if (!name || !code) continue;
+        employee.people.push({ name, code, rowIndex: r });
+        if (!employee.nameMap.has(key)) employee.nameMap.set(key, []);
+        employee.nameMap.get(key).push({ name, code, rowIndex: r });
+        seen.add(`${key}::${code}`);
+      }
+      const duplicatedNames = Array.from(employee.nameMap.entries()).filter(([, list]) => list.length > 1).length;
+      const message = duplicatedNames
+        ? `사원명과 코드 ${employee.people.length}건을 기억했습니다. 같은 이름 ${duplicatedNames}건은 자동매칭에서 제외됩니다.`
+        : `사원명과 코드 ${employee.people.length}건을 기억했습니다.`;
+      showMessage("employee-message", message, duplicatedNames ? "warn" : "");
+    }
+
+    function updateEmployeeSummary() {
+      const employee = app.employee;
+      const headers = employee.headerRow >= 0 ? employee.raw[employee.headerRow] || [] : [];
+      document.getElementById("employee-file-label").textContent = employee.fileName;
+      document.getElementById("employee-header-label").textContent = employee.headerRow >= 0 ? `${employee.headerRow + 1}행` : "미선택";
+      document.getElementById("employee-name-label").textContent = employee.nameCol >= 0 ? `${colLabel(employee.nameCol)}열 ${headers[employee.nameCol] || ""}` : "미선택";
+      document.getElementById("employee-code-label").textContent = employee.codeCol >= 0 ? `${colLabel(employee.codeCol)}열 ${headers[employee.codeCol] || ""}` : "미선택";
+      document.getElementById("employee-count-label").textContent = `${employee.people.length}명`;
+      const confirmButton = document.getElementById("employee-confirm");
+      const confirmReady =
+        (employee.stage === "header" && employee.headerRow >= 0) ||
+        (employee.stage === "name" && employee.nameCol >= 0) ||
+        (employee.stage === "code" && employee.codeCol >= 0);
+      confirmButton.disabled = !confirmReady;
+      confirmButton.textContent = employee.stage === "done" ? "확인 완료" : "확인";
+      document.getElementById("employee-next").disabled = employee.people.length === 0;
+    }
+
+    function goPayrollStep() {
+      if (!app.employee.people.length) return alert("사원등록 엑셀의 사원명과 코드 열을 먼저 선택해 주세요.");
+      setStep(2);
+    }
+
+    async function loadPayrollWorkbook() {
+      try {
+        const result = await readExcelFile("payroll-file");
+        app.payroll.fileName = result.fileName;
+        app.payroll.raw = result.rows;
+        app.payroll.headerRows = new Set();
+        app.payroll.headers = [];
+        app.payroll.rows = [];
+        app.payroll.nameCol = -1;
+        app.payroll.matches = [];
+        showMessage("payroll-message", "업로드 완료. 제목 행을 선택하세요.");
+        renderPayrollRawTable();
+        renderPayrollCleanTable();
+        updatePayrollSummary();
+      } catch (error) {
+        showMessage("payroll-message", error.message, "error");
+      }
+    }
+
+    function resetPayroll() {
+      app.payroll = { fileName: "", raw: [], headerRows: new Set(), headers: [], rows: [], nameCol: -1, matches: [] };
+      document.getElementById("payroll-file").value = "";
+      renderPayrollRawTable();
+      renderPayrollCleanTable();
+      updatePayrollSummary();
+      showMessage("payroll-message", "");
+    }
+
+    function renderPayrollRawTable() {
+      const table = document.getElementById("payroll-raw-table");
+      table.innerHTML = "";
+      const rows = app.payroll.raw;
+      if (!rows.length) {
+        table.innerHTML = "<tr><td>업로드 전</td></tr>";
+        return;
+      }
+      const maxCols = Math.max(...rows.map(row => row.length));
+      const limit = Math.min(rows.length, 40);
+      for (let r = 0; r < limit; r++) {
+        const tr = document.createElement("tr");
+        if (app.payroll.headerRows.has(r)) tr.classList.add("row-selected");
+        tr.onclick = () => togglePayrollHeaderRow(r);
+        for (let c = 0; c < maxCols; c++) {
+          const td = document.createElement("td");
+          td.className = "row-select";
+          td.textContent = rows[r][c] || "";
+          tr.appendChild(td);
+        }
+        table.appendChild(tr);
+      }
+    }
+
+    function togglePayrollHeaderRow(rowIndex) {
+      if (app.payroll.headerRows.has(rowIndex)) app.payroll.headerRows.delete(rowIndex);
+      else app.payroll.headerRows.add(rowIndex);
+      app.payroll.headers = [];
+      app.payroll.rows = [];
+      app.payroll.nameCol = -1;
+      app.payroll.matches = [];
+      renderPayrollRawTable();
+      renderPayrollCleanTable();
+      updatePayrollSummary();
+    }
+
+    function compressPayrollHeaders() {
+      const payroll = app.payroll;
+      if (!payroll.raw.length) return alert("급여대장 엑셀을 업로드해 주세요.");
+      if (!payroll.headerRows.size) return alert("제목 행을 하나 이상 선택해 주세요.");
+      const headerRows = Array.from(payroll.headerRows).sort((a, b) => a - b);
+      const maxCols = Math.max(...payroll.raw.map(row => row.length));
+      const headers = [];
+      for (let c = 0; c < maxCols; c++) {
+        let resolved = "";
+        for (let i = headerRows.length - 1; i >= 0; i--) {
+          const value = normalizeText(payroll.raw[headerRows[i]][c]).replace(/[\r\n]+/g, " ");
+          if (value) {
+            resolved = value;
+            break;
+          }
+        }
+        headers.push(resolved || `Column_${c + 1}`);
+      }
+      const lastHeader = Math.max(...headerRows);
+      const rows = [];
+      for (let r = lastHeader + 1; r < payroll.raw.length; r++) {
+        const row = [];
+        for (let c = 0; c < maxCols; c++) row.push(fillBlankWithZero(payroll.raw[r][c]));
+        if (row.some(cell => normalizeText(cell) !== "" && normalizeText(cell) !== "0")) rows.push(row);
+      }
+      payroll.headers = headers;
+      payroll.rows = rows;
+      payroll.nameCol = -1;
+      payroll.matches = rows.map((row, index) => ({ index, payrollName: normalizeText(row[payroll.nameCol]), code: "", employeeName: "", method: "unmatched" }));
+      showMessage("payroll-message", `제목 ${headers.length}개와 데이터 ${rows.length}행을 정리했습니다. 압축 제목에서 이름 열을 클릭하세요.`);
+      renderPayrollCleanTable();
+      updatePayrollSummary();
+    }
+
+    function renderPayrollCleanTable() {
+      const table = document.getElementById("payroll-clean-table");
+      table.innerHTML = "";
+      const payroll = app.payroll;
+      if (!payroll.headers.length) {
+        table.innerHTML = "<tr><td>압축 전</td></tr>";
+        return;
+      }
+      const headerTr = document.createElement("tr");
+      payroll.headers.forEach((header, c) => {
+        const th = document.createElement("th");
+        th.textContent = header;
+        if (c === payroll.nameCol) th.classList.add("col-name");
+        th.onclick = () => selectPayrollNameColumn(c);
+        headerTr.appendChild(th);
+      });
+      table.appendChild(headerTr);
+      payroll.rows.slice(0, 30).forEach(row => {
+        const tr = document.createElement("tr");
+        payroll.headers.forEach((_, c) => {
+          const td = document.createElement("td");
+          td.textContent = row[c] || "0";
+          if (c === payroll.nameCol) td.classList.add("col-name");
+          tr.appendChild(td);
+        });
+        table.appendChild(tr);
+      });
+    }
+
+    function selectPayrollNameColumn(colIndex) {
+      app.payroll.nameCol = colIndex;
+      app.payroll.matches = app.payroll.rows.map((row, index) => ({
+        index,
+        payrollName: normalizeText(row[colIndex]),
+        code: "",
+        employeeName: "",
+        method: "unmatched"
+      }));
+      showMessage("payroll-message", "이름 열 선택 완료. 다음 단계로 이동할 수 있습니다.");
+      renderPayrollCleanTable();
+      updatePayrollSummary();
+    }
+
+    function updatePayrollSummary() {
+      const payroll = app.payroll;
+      document.getElementById("payroll-file-label").textContent = payroll.fileName;
+      document.getElementById("payroll-header-label").textContent = payroll.headerRows.size
+        ? Array.from(payroll.headerRows).sort((a, b) => a - b).map(row => `${row + 1}행`).join(", ")
+        : "미선택";
+      document.getElementById("payroll-column-count-label").textContent = `${payroll.headers.length}개`;
+      document.getElementById("payroll-name-label").textContent = payroll.nameCol >= 0 ? `${colLabel(payroll.nameCol)}열 ${payroll.headers[payroll.nameCol] || ""}` : "미선택";
+      document.getElementById("payroll-row-count-label").textContent = `${payroll.rows.length}행`;
+      document.getElementById("payroll-clean-label").textContent = payroll.headers.length ? "압축 완료" : "";
+      document.getElementById("payroll-next").disabled = !(payroll.rows.length && payroll.nameCol >= 0);
+    }
+
+    function goMatchStep() {
+      if (!app.payroll.rows.length || app.payroll.nameCol < 0) return alert("급여대장 제목 압축과 이름 열 선택을 완료해 주세요.");
+      setStep(3);
+      renderEmployeeSideTable();
+      refreshUnmatched();
+    }
+
+    function autoMatch() {
+      if (!app.payroll.matches.length) return alert("급여대장 단계를 먼저 완료해 주세요.");
+      let count = 0;
+      app.payroll.matches.forEach(match => {
+        if (isSummaryPayrollName(match.payrollName)) return;
+        const key = normalizeName(match.payrollName);
+        const candidates = app.employee.nameMap.get(key) || [];
+        if (candidates.length === 1) {
+          match.code = candidates[0].code;
+          match.employeeName = candidates[0].name;
+          match.method = "auto";
+          count++;
+        }
+      });
+      showMessage("match-message", `자동매칭 ${count}건을 적용했습니다.`);
+      refreshUnmatched();
+    }
+
+    function refreshUnmatched() {
+      renderUnmatchedTable();
+      updateMatchSummary();
+      const left = getUnmatched().length;
+      const button = document.getElementById("download-button");
+      button.classList.toggle("hidden", left !== 0 || !app.payroll.matches.length);
+      if (left === 0 && app.payroll.matches.length) showMessage("match-message", "모든 인원이 매칭되었습니다. 엑셀 다운로드가 가능합니다.");
+    }
+
+    function getUnmatched() {
+      return app.payroll.matches.filter(match => !isSummaryPayrollName(match.payrollName) && !normalizeText(match.code));
+    }
+
+    function renderUnmatchedTable() {
+      const table = document.getElementById("unmatched-table");
+      table.innerHTML = "";
+      const header = document.createElement("tr");
+      ["급여대장 행", "급여대장 이름", "CODE", "매칭 사원명"].forEach(title => {
+        const th = document.createElement("th");
+        th.textContent = title;
+        header.appendChild(th);
+      });
+      table.appendChild(header);
+      const targets = getUnmatched();
+      if (!targets.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 4;
+        td.textContent = app.payroll.matches.length ? "미매칭 인원이 없습니다." : "매칭 전";
+        tr.appendChild(td);
+        table.appendChild(tr);
+        return;
+      }
+      targets.forEach(match => {
+        const tr = document.createElement("tr");
+        tr.className = "unmatched";
+        const rowNumber = document.createElement("td");
+        rowNumber.textContent = `${match.index + 1}`;
+        const name = document.createElement("td");
+        name.textContent = match.payrollName;
+        const codeTd = document.createElement("td");
+        const input = document.createElement("input");
+        input.className = "match-input";
+        input.value = match.code;
+        input.dataset.index = match.index;
+        input.oninput = event => {
+          match.code = normalizeText(event.target.value);
+          match.employeeName = "";
+          match.method = "manual";
+          updateMatchSummary();
+        };
+        input.onkeydown = event => {
+          if (event.key === "F3") {
+            event.preventDefault();
+            openEmployeeSearch(match.index, match.payrollName);
+          }
+        };
+        codeTd.appendChild(input);
+        const employeeName = document.createElement("td");
+        employeeName.textContent = match.employeeName;
+        tr.append(rowNumber, name, codeTd, employeeName);
+        table.appendChild(tr);
+      });
+    }
+
+    function renderEmployeeSideTable() {
+      const table = document.getElementById("employee-side-table");
+      table.innerHTML = "";
+      const header = document.createElement("tr");
+      ["사원명", "CODE"].forEach(title => {
+        const th = document.createElement("th");
+        th.textContent = title;
+        header.appendChild(th);
+      });
+      table.appendChild(header);
+      app.employee.people.slice(0, 200).forEach(person => {
+        const tr = document.createElement("tr");
+        const name = document.createElement("td");
+        name.textContent = person.name;
+        const code = document.createElement("td");
+        code.textContent = person.code;
+        tr.append(name, code);
+        table.appendChild(tr);
+      });
+      document.getElementById("employee-side-count").textContent = `${app.employee.people.length}명`;
+    }
+
+    function updateMatchSummary() {
+      const total = app.payroll.matches.length;
+      const done = app.payroll.matches.filter(match => normalizeText(match.code)).length;
+      const ignored = app.payroll.matches.filter(match => isSummaryPayrollName(match.payrollName)).length;
+      const left = getUnmatched().length;
+      document.getElementById("match-total-label").textContent = `${total}명`;
+      document.getElementById("match-done-label").textContent = ignored ? `${done}명 / 집계 ${ignored}행 제외` : `${done}명`;
+      document.getElementById("match-left-label").textContent = `${left}명`;
+    }
+
+    function openEmployeeSearch(matchIndex, initialText) {
+      app.activeSearchIndex = matchIndex;
+      app.searchFocus = 0;
+      document.getElementById("search-backdrop").classList.remove("hidden");
+      document.getElementById("employee-search").classList.remove("hidden");
+      const input = document.getElementById("employee-search-input");
+      input.value = normalizeText(initialText);
+      input.focus();
+      input.select();
+      renderEmployeeSearchList();
+    }
+
+    function closeEmployeeSearch() {
+      app.activeSearchIndex = -1;
+      document.getElementById("search-backdrop").classList.add("hidden");
+      document.getElementById("employee-search").classList.add("hidden");
+    }
+
+    function renderEmployeeSearchList() {
+      const query = normalizeName(document.getElementById("employee-search-input").value);
+      const list = document.getElementById("employee-search-list");
+      list.innerHTML = "";
+      const results = app.employee.people
+        .filter(person => !query || normalizeName(person.name).includes(query) || normalizeText(person.code).includes(query))
+        .slice(0, 80);
+      if (app.searchFocus >= results.length) app.searchFocus = Math.max(results.length - 1, 0);
+      results.forEach((person, index) => {
+        const row = document.createElement("div");
+        row.className = `search-row${index === app.searchFocus ? " focused" : ""}`;
+        row.onclick = () => applyEmployeeSearch(person);
+        const name = document.createElement("span");
+        name.textContent = person.name;
+        const code = document.createElement("span");
+        code.textContent = person.code;
+        row.append(name, code);
+        list.appendChild(row);
+      });
+      if (!results.length) {
+        const empty = document.createElement("div");
+        empty.className = "search-row";
+        empty.textContent = "검색 결과 없음";
+        list.appendChild(empty);
+      }
+    }
+
+    function applyEmployeeSearch(person) {
+      const match = app.payroll.matches.find(item => item.index === app.activeSearchIndex);
+      if (!match) return;
+      match.code = person.code;
+      match.employeeName = person.name;
+      match.method = "manual";
+      closeEmployeeSearch();
+      refreshUnmatched();
+    }
+
+    document.getElementById("employee-search-input").addEventListener("input", () => {
+      app.searchFocus = 0;
+      renderEmployeeSearchList();
+    });
+
+    document.getElementById("employee-search-input").addEventListener("keydown", event => {
+      const rows = Array.from(document.querySelectorAll("#employee-search-list .search-row"));
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeEmployeeSearch();
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        app.searchFocus = Math.min(app.searchFocus + 1, Math.max(rows.length - 1, 0));
+        renderEmployeeSearchList();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        app.searchFocus = Math.max(app.searchFocus - 1, 0);
+        renderEmployeeSearchList();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        const focused = document.querySelector("#employee-search-list .search-row.focused");
+        if (focused) focused.click();
+      }
+    });
+
+    function buildFinalSheetData() {
+      const payroll = app.payroll;
+      const headers = [...payroll.headers];
+      headers.splice(payroll.nameCol, 0, "CODE");
+      const rows = payroll.rows.map((row, index) => {
+        const match = payroll.matches[index];
+        const output = [...row];
+        output.splice(payroll.nameCol, 0, normalizeText(match?.code));
+        return output.map((cell, colIndex) => colIndex === payroll.nameCol ? normalizeText(cell) : fillBlankWithZero(cell));
+      });
+      return [headers, ...rows];
+    }
+
+    function downloadResultExcel() {
+      const unmatched = getUnmatched();
+      if (unmatched.length) return alert(`미매칭 인원 ${unmatched.length}명이 남아 있습니다.`);
+      const data = buildFinalSheetData();
+      const worksheet = XLSX.utils.aoa_to_sheet(data);
+      const codeCol = app.payroll.nameCol;
+      const nameCol = app.payroll.nameCol + 1;
+      for (let r = 1; r < data.length; r++) {
+        for (let c = 0; c < data[r].length; c++) {
+          const address = XLSX.utils.encode_cell({ r, c });
+          if (!worksheet[address]) worksheet[address] = { t: "s", v: "" };
+          if (c === codeCol || c === nameCol) {
+            worksheet[address].t = "s";
+            worksheet[address].v = normalizeText(data[r][c]);
+            worksheet[address].z = "@";
+            continue;
+          }
+          const parsed = parseOutputNumber(data[r][c]);
+          if (parsed !== null) {
+            worksheet[address].t = "n";
+            worksheet[address].v = parsed;
+            worksheet[address].z = "#,##0";
+          }
+        }
+      }
+      const range = XLSX.utils.decode_range(worksheet["!ref"]);
+      const widths = [];
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        let max = 8;
+        for (let r = range.s.r; r <= range.e.r; r++) {
+          const value = data[r]?.[c] ?? "";
+          max = Math.max(max, String(value).length + 2);
+        }
+        widths.push({ wch: Math.min(Math.max(max, 10), 28) });
+      }
+      worksheet["!cols"] = widths;
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "급여대장");
+      const date = new Date();
+      const stamp = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0"),
+        "_",
+        String(date.getHours()).padStart(2, "0"),
+        String(date.getMinutes()).padStart(2, "0")
+      ].join("");
+      XLSX.writeFile(workbook, `급여대장_CODE추가_${stamp}.xlsx`, { bookType: "xlsx", cellStyles: true });
+    }
+
+    renderEmployeeTable();
+    renderPayrollRawTable();
+    renderPayrollCleanTable();
+    updateEmployeeSummary();
+    updatePayrollSummary();
+    updateMatchSummary();
+  </script>
+</body>
+</html>
